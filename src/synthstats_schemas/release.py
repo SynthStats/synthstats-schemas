@@ -17,7 +17,7 @@ from pydantic import (
 from synthstats_schemas.base import (
     TRAINING_LOG_REWARD_MIN,
     ContractModel,
-    JsonValue,
+    FiniteJsonValue,
     NonEmptyStr,
     Sha256,
 )
@@ -143,7 +143,7 @@ class ATIFExportManifest(ContractModel):
     count_dropped: int = Field(ge=0)
     trial_dirs: list[NonEmptyStr]
     trial_artifacts: dict[NonEmptyStr, ATIFTrialArtifact]
-    dropped: list[dict[str, JsonValue]]
+    dropped: list[dict[str, FiniteJsonValue]]
 
     @model_validator(mode="after")
     def counts_and_artifacts_match(self) -> "ATIFExportManifest":
@@ -310,7 +310,7 @@ class RichRewardATIFExportManifest(ContractModel):
     count_exported: int = Field(ge=0)
     count_dropped: int = Field(ge=0)
     atif_ids: list[NonEmptyStr]
-    dropped: list[dict[str, JsonValue]]
+    dropped: list[dict[str, FiniteJsonValue]]
     training_input_mode: Literal["message_only_requires_policy_rescore"]
 
     @model_validator(mode="after")
@@ -335,8 +335,8 @@ class LiveRichRewardManifest(ContractModel):
     reward_source: RegisteredRewardSource
     component_reward_sources: list[RegisteredRewardSource]
     component_names: list[NonEmptyStr] = Field(min_length=1)
-    scalarization: dict[str, JsonValue] | None
-    rubric: dict[str, JsonValue]
+    scalarization: dict[str, FiniteJsonValue] | None
+    rubric: dict[str, FiniteJsonValue]
     written_reward_paths: list[NonEmptyStr] = Field(min_length=1)
     written_trajectory_paths: list[NonEmptyStr] = Field(min_length=1)
 

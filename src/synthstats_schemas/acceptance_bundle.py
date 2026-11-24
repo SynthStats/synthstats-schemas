@@ -19,11 +19,8 @@ from pydantic import (
     model_validator,
 )
 
-from synthstats_schemas.base import ContractModel, NonEmptyStr, Sha256
-from synthstats_schemas.receipt import (
-    JsonObject,
-    TrainableRewardSourceName,
-)
+from synthstats_schemas.base import ContractModel, JsonObject, NonEmptyStr, Sha256
+from synthstats_schemas.receipt import TrainableRewardSourceName
 from synthstats_schemas.reward import TruthOwner, ensure_reward_source_trainable
 
 POSTTRAINING_ACCEPTANCE_BUNDLE_SCHEMA_VERSION: Final[
@@ -42,7 +39,7 @@ TrainingReceiptCapability = Literal[
 ]
 BundleCapability = Literal[
     TrainingReceiptCapability,
-    "bedrock_heuristic_review",
+    "heuristic_review",
     "independent_review",
     "release_grade_mixed_atif",
     "producer_data_reward_pipeline",
@@ -52,8 +49,8 @@ BundleCapability = Literal[
 ]
 EvidenceReceiptKind = Literal[
     "fresh_provider_generation",
-    "bedrock_heuristic_review",
-    "oracle_review",
+    "heuristic_review",
+    "external_review",
     "independent_review",
     "direct_fixed_logprob_subtb_replay",
 ]
@@ -338,8 +335,8 @@ class FreshProviderGenerationEvidence(_BundleEvidenceReceiptEntryBase):
     expected_completion_model: NonEmptyStr
 
 
-class BedrockHeuristicReviewEvidence(_BundleEvidenceReceiptEntryBase):
-    kind: Literal["bedrock_heuristic_review"]
+class HeuristicReviewEvidence(_BundleEvidenceReceiptEntryBase):
+    kind: Literal["heuristic_review"]
     model_id: NonEmptyStr
     route: NonEmptyStr
     region: NonEmptyStr
@@ -353,8 +350,8 @@ class BedrockHeuristicReviewEvidence(_BundleEvidenceReceiptEntryBase):
     unresolved_p1_count: Literal[0]
 
 
-class OracleReviewEvidence(_BundleEvidenceReceiptEntryBase):
-    kind: Literal["oracle_review"]
+class ExternalReviewEvidence(_BundleEvidenceReceiptEntryBase):
+    kind: Literal["external_review"]
     model_id: NonEmptyStr
     route: NonEmptyStr
     response_id: NonEmptyStr | None = None
@@ -411,8 +408,8 @@ class DirectFixedLogprobSubTBReplayEvidence(_BundleEvidenceReceiptEntryBase):
 
 _BundleEvidenceReceiptUnion = Annotated[
     FreshProviderGenerationEvidence
-    | BedrockHeuristicReviewEvidence
-    | OracleReviewEvidence
+    | HeuristicReviewEvidence
+    | ExternalReviewEvidence
     | IndependentReviewEvidence
     | DirectFixedLogprobSubTBReplayEvidence,
     Field(discriminator="kind"),

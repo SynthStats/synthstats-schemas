@@ -2,11 +2,18 @@
 
 from __future__ import annotations
 
-import json
 from typing import Annotated, Any, Final, Literal, TypeAlias
 
-from pydantic import BaseModel, ConfigDict, StringConstraints
-from pydantic import JsonValue as PydanticJsonValue
+from pydantic import (
+    AllowInfNan,
+    BaseModel,
+    ConfigDict,
+    Strict,
+    StrictBool,
+    StrictInt,
+    StrictStr,
+    StringConstraints,
+)
 
 REWARD_ARTIFACT_SCHEMA_VERSION: Final[Literal["synthstats.harbor.reward.v1"]] = (
     "synthstats.harbor.reward.v1"
@@ -19,11 +26,43 @@ CARD_SCHEMA_VERSION: Final[Literal["ppl.platform.card.v0"]] = "ppl.platform.card
 
 TRAINING_LOG_REWARD_MIN: Final[float] = -20.0
 
-JsonValue: TypeAlias = PydanticJsonValue
 MetricValue: TypeAlias = int | float | bool | str | None
 
 Sha256 = Annotated[str, StringConstraints(pattern=r"^[0-9a-f]{64}$")]
 NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
+
+# A JSON value with finite numbers. Pydantic's JsonValue accepts a NaN, an
+# Infinity and an overflowing number literal from JSON text, so the float member
+# refuses a non-finite number on every input path (AllowInfNan(False)).
+# Every member states its own strictness: a tuple, a set and bytes are refused
+# wherever the type is used, through a ContractModel, a plain BaseModel and a
+# TypeAdapter over a union of models alike.
+# Empty object keys are legal JSON and stay legal here; JsonObjectValue and
+# JsonObject refuse them, at every depth.
+_StrictFiniteFloat = Annotated[float, Strict(), AllowInfNan(False)]
+_NonEmptyStrictStr = Annotated[str, StringConstraints(strict=True, min_length=1)]
+
+type FiniteJsonValue = (
+    None
+    | StrictBool
+    | StrictInt
+    | _StrictFiniteFloat
+    | StrictStr
+    | Annotated[list[FiniteJsonValue], Strict()]
+    | Annotated[dict[StrictStr, FiniteJsonValue], Strict()]
+)
+
+type JsonObjectValue = (
+    None
+    | StrictBool
+    | StrictInt
+    | _StrictFiniteFloat
+    | StrictStr
+    | Annotated[list[JsonObjectValue], Strict()]
+    | Annotated[dict[_NonEmptyStrictStr, JsonObjectValue], Strict()]
+)
+
+JsonObject = Annotated[dict[_NonEmptyStrictStr, JsonObjectValue], Strict()]
 
 
 class ContractModel(BaseModel):
@@ -73,13 +112,3 @@ def _restore_fields_set(source: Any, target: Any) -> None:
     if isinstance(source, list | tuple) and isinstance(target, list | tuple):
         for source_item, target_item in zip(source, target, strict=True):
             _restore_fields_set(source_item, target_item)
-
-
-def require_json_serializable(value: Any, *, field_name: str) -> Any:
-    """Reject values that cannot be represented as JSON."""
-
-    try:
-        json.dumps(value, allow_nan=False)
-    except (TypeError, ValueError) as exc:
-        raise ValueError(f"{field_name} must be JSON-serializable") from exc
-    return value

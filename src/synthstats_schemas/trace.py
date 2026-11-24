@@ -22,7 +22,7 @@ from pydantic import Field
 
 from synthstats_schemas.base import (
     ContractModel,
-    JsonValue,
+    FiniteJsonValue,
     RECORD_SCHEMA_VERSION,
 )
 
@@ -31,7 +31,7 @@ class RuntimeDescriptor(ContractModel):
     name: Annotated[str, Field(min_length=1)]
     version: str | None = None
     execution_backend: str | None = None
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 class PromptView(ContractModel):
@@ -41,8 +41,8 @@ class PromptView(ContractModel):
     split: str | None = None
     content: str
     format: str = "text/plain"
-    provenance: dict[str, JsonValue] = Field(default_factory=dict)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    provenance: dict[str, FiniteJsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 class GenerationRecord(ContractModel):
@@ -55,10 +55,10 @@ class GenerationRecord(ContractModel):
     prompt: PromptView | None = None
     raw_output: str
     candidate_outputs: list[str] = Field(default_factory=list)
-    provider_response: dict[str, JsonValue] = Field(default_factory=dict)
+    provider_response: dict[str, FiniteJsonValue] = Field(default_factory=dict)
     parsed_program: str | None = None
-    validation: dict[str, JsonValue] = Field(default_factory=dict)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    validation: dict[str, FiniteJsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 class TrialRecord(ContractModel):
@@ -70,8 +70,8 @@ class TrialRecord(ContractModel):
     reward: float | None = None
     runtime: RuntimeDescriptor | None = None
     trace_id: str | None = None
-    artifacts: dict[str, JsonValue] = Field(default_factory=dict)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    artifacts: dict[str, FiniteJsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 __all__ = [

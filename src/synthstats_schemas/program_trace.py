@@ -4,20 +4,20 @@ from typing import Annotated, Literal
 
 from pydantic import Field
 
-from synthstats_schemas.base import ContractModel, JsonValue, RECORD_SCHEMA_VERSION
+from synthstats_schemas.base import ContractModel, FiniteJsonValue, RECORD_SCHEMA_VERSION
 
 
 class ProgramTraceStep(ContractModel):
     step_id: str | None = None
     source: str | None = None
     role: str | None = None
-    message: JsonValue | None = None
+    message: FiniteJsonValue = None
     content: str | None = None
     reasoning_content: str | None = None
-    tool_calls: list[dict[str, JsonValue]] = Field(default_factory=list)
-    observation: dict[str, JsonValue] | None = None
-    metrics: dict[str, JsonValue] = Field(default_factory=dict)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    tool_calls: list[dict[str, FiniteJsonValue]] = Field(default_factory=list)
+    observation: dict[str, FiniteJsonValue] | None = None
+    metrics: dict[str, FiniteJsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 class ProgramTraceRecord(ContractModel):
@@ -26,5 +26,5 @@ class ProgramTraceRecord(ContractModel):
     task_id: str | None = None
     trial_id: str | None = None
     steps: list[ProgramTraceStep] = Field(default_factory=list)
-    artifacts: dict[str, JsonValue] = Field(default_factory=dict)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    artifacts: dict[str, FiniteJsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)

@@ -5,7 +5,7 @@ from typing import Annotated, Any, Iterable, Literal
 
 from pydantic import Field, TypeAdapter, field_validator, model_validator
 
-from synthstats_schemas.base import ContractModel, JsonValue
+from synthstats_schemas.base import ContractModel, FiniteJsonValue
 from synthstats_schemas.canonical import canonical_json_bytes
 from synthstats_schemas.verdicts import CascadeLayer
 
@@ -101,7 +101,7 @@ class ScoreComponent(ContractModel):
     weight: Finite
     log_contribution: Finite
     metrics: ScoreComponentMetrics
-    diagnostics: dict[str, JsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     provenance: PyMCProvenance
 
 
@@ -135,8 +135,8 @@ class RefusalComponent(ContractModel):
     producer: Literal["ppl_synth_data.harbor.pymc_verifier"]
     weight: Finite
     log_contribution: Finite
-    metrics: dict[str, JsonValue]
-    diagnostics: dict[str, JsonValue]
+    metrics: dict[str, FiniteJsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     provenance: PyMCProvenance
 
 
@@ -246,7 +246,7 @@ class CompilationRefusedReward(ContractModel):
     training_log_reward: Finite
     reward: Finite
     provenance: CompilationProvenance
-    diagnostics: dict[str, JsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     components: dict[str, Finite]
     metrics: CompilationMetrics
     reward_transform: CompilationTransform
@@ -392,7 +392,7 @@ class PolicyRefusedReward(ContractModel):
     training_log_reward: Finite
     reward: Finite
     provenance: CompilationProvenance
-    diagnostics: dict[str, JsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     components: dict[str, Finite]
     metrics: CompilationMetrics
     reward_transform: CompilationTransform
@@ -454,7 +454,7 @@ class _PyMCEnvelope(ContractModel):
     training_log_reward: Finite
     reward: Finite
     provenance: PyMCProvenance
-    diagnostics: dict[str, JsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     components: dict[str, Finite]
 
 
@@ -539,7 +539,7 @@ class StockScoreComponent(ContractModel):
     weight: Finite
     log_contribution: Finite
     metrics: ScoreComponentMetrics
-    diagnostics: dict[str, JsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     provenance: StockProvenance
 
 
@@ -557,8 +557,8 @@ class StockRefusalComponent(ContractModel):
     producer: Literal["ppl_synth_data.harbor.pymc_verifier"]
     weight: Finite
     log_contribution: Finite
-    metrics: dict[str, JsonValue]
-    diagnostics: dict[str, JsonValue]
+    metrics: dict[str, FiniteJsonValue]
+    diagnostics: dict[str, FiniteJsonValue]
     provenance: StockProvenance
 
 

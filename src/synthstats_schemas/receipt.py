@@ -8,7 +8,6 @@ synthstats_schemas.acceptance_bundle and is re-exported from the package root.
 from __future__ import annotations
 
 import hashlib
-import math
 from pathlib import Path
 from typing import Annotated, Any, Final, Literal
 
@@ -27,6 +26,7 @@ from typing_extensions import TypedDict
 
 from synthstats_schemas.base import (
     ContractModel,
+    JsonObject,
     NonEmptyStr,
     Sha256,
 )
@@ -35,35 +35,6 @@ from synthstats_schemas.reward import (
     ensure_reward_source_registered,
     ensure_reward_source_trainable,
 )
-
-def _json_object(value: Any) -> Any:
-    if not isinstance(value, dict):
-        raise ValueError("must be a JSON object")
-
-    def check(item: Any) -> None:
-        if item is None or isinstance(item, bool | int | str):
-            return
-        if isinstance(item, float):
-            if not math.isfinite(item):
-                raise ValueError("must not contain non-finite floats")
-            return
-        if isinstance(item, list):
-            for child in item:
-                check(child)
-            return
-        if isinstance(item, dict):
-            for key, child in item.items():
-                if not isinstance(key, str) or not key:
-                    raise ValueError("object keys must be non-empty strings")
-                check(child)
-            return
-        raise ValueError("must be JSON-compatible")
-
-    check(value)
-    return value
-
-
-JsonObject = Annotated[dict[str, Any], AfterValidator(_json_object)]
 
 TRAINING_RECEIPT_SCHEMA_VERSION: Final[Literal["synthstats.training_receipt.v1"]] = (
     "synthstats.training_receipt.v1"

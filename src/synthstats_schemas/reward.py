@@ -19,9 +19,8 @@ from synthstats_schemas.base import (
     REWARD_ARTIFACT_SCHEMA_VERSION,
     TRAINING_LOG_REWARD_MIN,
     ContractModel,
-    JsonValue,
+    JsonObject,
     MetricValue,
-    require_json_serializable,
 )
 from synthstats_schemas.canonical import canonical_json_bytes
 from synthstats_schemas.numeric_reward import (
@@ -141,34 +140,6 @@ def _enum_from_wire_string(value: Any, enum_type: type[StrEnum]) -> Any:
         return value
     if isinstance(value, str):
         return enum_type(value)
-    return value
-
-
-def _reject_non_finite_json(value: Any, *, field_name: str) -> None:
-    if isinstance(value, bool) or value is None:
-        return
-    if isinstance(value, float):
-        if not math.isfinite(value):
-            raise ValueError(f"{field_name} must not contain non-finite floats")
-        return
-    if isinstance(value, int | str):
-        return
-    if isinstance(value, list):
-        for item in value:
-            _reject_non_finite_json(item, field_name=field_name)
-        return
-    if isinstance(value, dict):
-        for key, item in value.items():
-            if not isinstance(key, str) or not key:
-                raise ValueError(f"{field_name} object keys must be non-empty strings")
-            _reject_non_finite_json(item, field_name=field_name)
-        return
-    raise ValueError(f"{field_name} must be JSON-compatible")
-
-
-def _validate_jsonish(value: Any, *, field_name: str) -> Any:
-    require_json_serializable(value, field_name=field_name)
-    _reject_non_finite_json(value, field_name=field_name)
     return value
 
 
@@ -454,8 +425,8 @@ class RewardComponent(ContractModel):
         default=None, ge=0, exclude_if=lambda value: value is None
     )
     metrics: dict[str, MetricValue] = Field(default_factory=dict)
-    diagnostics: dict[str, JsonValue] = Field(default_factory=dict)
-    provenance: dict[str, JsonValue] = Field(default_factory=dict)
+    diagnostics: JsonObject = Field(default_factory=dict)
+    provenance: JsonObject = Field(default_factory=dict)
 
     @field_validator("kind", mode="before")
     @classmethod
@@ -480,16 +451,6 @@ class RewardComponent(ContractModel):
                 "string fields must not contain leading or trailing whitespace"
             )
         return value
-
-    @field_validator("diagnostics", "provenance")
-    @classmethod
-    def component_json_fields_are_json(
-        cls,
-        value: dict[str, JsonValue],
-        info: object,
-    ) -> dict[str, JsonValue]:
-        field_name = getattr(info, "field_name", "field")
-        return _validate_jsonish(value, field_name=field_name)
 
     @model_validator(mode="after")
     def provenance_matches_catalog(self) -> "RewardComponent":
@@ -521,7 +482,7 @@ class RewardScalarization(ContractModel):
     temperature: float | None = Field(
         default=None, gt=0.0, exclude_if=lambda value: value is None
     )
-    diagnostics: dict[str, JsonValue] = Field(
+    diagnostics: JsonObject = Field(
         default_factory=dict, exclude_if=lambda value: not value
     )
 
@@ -539,11 +500,6 @@ class RewardScalarization(ContractModel):
     @classmethod
     def method_accepts_wire_string(cls, value: Any) -> Any:
         return _enum_from_wire_string(value, RewardScalarizationMethod)
-
-    @field_validator("diagnostics")
-    @classmethod
-    def diagnostics_are_json(cls, value: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        return _validate_jsonish(value, field_name="diagnostics")
 
     @model_validator(mode="after")
     def component_names_are_unique_and_weighted(self) -> "RewardScalarization":
@@ -576,7 +532,7 @@ class RewardRubric(ContractModel):
     criteria: tuple[RubricCriterion, ...]
     parent_version: str | None = None
     evolution_note: str = ""
-    provenance: dict[str, JsonValue] = Field(default_factory=dict)
+    provenance: JsonObject = Field(default_factory=dict)
 
     @field_validator("criteria", mode="before")
     @classmethod
@@ -587,11 +543,6 @@ class RewardRubric(ContractModel):
     def criteria_as_wire_list(self, value: Any, handler: Any) -> Any:
         # The wire form is a JSON array; the field holds the immutable tuple.
         return list(handler(value))
-
-    @field_validator("provenance")
-    @classmethod
-    def provenance_is_json(cls, value: dict[str, JsonValue]) -> dict[str, JsonValue]:
-        return _validate_jsonish(value, field_name="provenance")
 
     @model_validator(mode="after")
     def criteria_are_nonempty_and_unique(self) -> "RewardRubric":
@@ -620,10 +571,10 @@ class RewardArtifact(ContractModel):
     truth_owner: TruthOwner
     producer: Annotated[str, Field(min_length=1)]
     training_log_reward: float | None = Field(ge=TRAINING_LOG_REWARD_MIN)
-    reward_transform: dict[str, JsonValue]
+    reward_transform: JsonObject
     metrics: dict[str, MetricValue] = Field(default_factory=dict)
-    diagnostics: dict[str, JsonValue] = Field(default_factory=dict)
-    provenance: dict[str, JsonValue] = Field(default_factory=dict)
+    diagnostics: JsonObject = Field(default_factory=dict)
+    provenance: JsonObject = Field(default_factory=dict)
     reward: float | None = None
     components: dict[str, float | None] = Field(default_factory=dict)
     reward_components: tuple[RewardComponent, ...] = Field(default_factory=tuple)
@@ -725,14 +676,6 @@ class RewardArtifact(ContractModel):
     @classmethod
     def truth_owner_accepts_wire_string(cls, value: Any) -> Any:
         return _enum_from_wire_string(value, TruthOwner)
-
-    @field_validator("reward_transform", "diagnostics", "provenance")
-    @classmethod
-    def object_fields_are_json(
-        cls, value: dict[str, JsonValue], info: object
-    ) -> dict[str, JsonValue]:
-        field_name = getattr(info, "field_name", "field")
-        return _validate_jsonish(value, field_name=field_name)
 
     @model_validator(mode="after")
     def provenance_matches_catalog(self) -> "RewardArtifact":

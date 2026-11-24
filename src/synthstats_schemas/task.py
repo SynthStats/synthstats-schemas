@@ -10,7 +10,7 @@ from synthstats_schemas.base import (
     CARD_SCHEMA_VERSION,
     TASK_SCHEMA_VERSION,
     ContractModel,
-    JsonValue,
+    FiniteJsonValue,
 )
 from synthstats_schemas.reward import RewardArtifact, ensure_reward_source_registered
 
@@ -21,7 +21,7 @@ class EvidenceCard(ContractModel):
     task_id: Annotated[str, Field(min_length=1)]
     reward_artifact: RewardArtifact
     summary: str = ""
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
 
 class TaskManifest(ContractModel):
@@ -30,7 +30,7 @@ class TaskManifest(ContractModel):
     name: Annotated[str, Field(min_length=1)]
     version: Annotated[str, Field(min_length=1)]
     reward_sources: list[str] = Field(default_factory=list)
-    metadata: dict[str, JsonValue] = Field(default_factory=dict)
+    metadata: dict[str, FiniteJsonValue] = Field(default_factory=dict)
 
     @model_validator(mode="after")
     def reward_sources_are_registered_and_unique(self) -> "TaskManifest":
