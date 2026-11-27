@@ -3,12 +3,14 @@
 from __future__ import annotations
 
 import math
+from collections.abc import Mapping
 from enum import StrEnum
 from types import MappingProxyType
 from typing import Annotated, Any, Final, Literal
 
 from pydantic import (
     Field,
+    TypeAdapter,
     ValidationInfo,
     field_serializer,
     field_validator,
@@ -591,27 +593,37 @@ class RewardArtifact(ContractModel):
         if not isinstance(data, dict):
             return data
         context = info.context if isinstance(info.context, dict) else {}
-        provenance = data.get("provenance")
+        # The checks read a provenance or diagnostics held in another mapping as
+        # a dict copied one level; the input is returned as given.
+        row = {
+            key: dict(value)
+            if key in ("provenance", "diagnostics") and isinstance(value, Mapping)
+            else value
+            for key, value in data.items()
+        }
+        provenance = row.get("provenance")
         declared = provenance.get("admission_contract") if isinstance(provenance, dict) else None
-        diagnostics = data.get("diagnostics")
+        diagnostics = row.get("diagnostics")
         disposition = diagnostics.get("disposition") if isinstance(diagnostics, dict) else None
         expected = context.get("expected_contract")
-        if (
-            data.get("reward_source") == "validation.pymc_elpd"
-            and (declared in (STOCK_ADMISSION_CONTRACT, NUMERIC_ADMISSION_CONTRACT)
-                 or expected in (STOCK_ADMISSION_CONTRACT, NUMERIC_ADMISSION_CONTRACT))
-            and disposition is None
-        ):
+        source = row.get("reward_source")
+        contracts = (declared, expected)
+        # A row whose strict shape the disposition selects cannot omit it.
+        needs_disposition = (
+            source == "validation.pymc_elpd"
+            and (STOCK_ADMISSION_CONTRACT in contracts or NUMERIC_ADMISSION_CONTRACT in contracts)
+        ) or (source == "validation.compilation" and NUMERIC_ADMISSION_CONTRACT in contracts)
+        if needs_disposition and disposition is None:
             raise ValueError("declared verifier contract requires diagnostics.disposition")
         if STOCK_ADMISSION_CONTRACT in (declared, expected):
             # The stock verifier's rows: its scored and refused ELPD rows have strict
             # shapes, and an expected contract must be the declared one.
             if expected is not None and declared != expected:
                 raise ValueError("the declared admission contract is not the expected one")
-            if disposition == "scored" and data.get("reward_source") == "validation.pymc_elpd":
-                StockScoredReward.model_validate(data)
-            elif disposition == "refused" and data.get("reward_source") == "validation.pymc_elpd":
-                StockRefusedReward.model_validate(data)
+            if disposition == "scored" and source == "validation.pymc_elpd":
+                StockScoredReward.model_validate(row)
+            elif disposition == "refused" and source == "validation.pymc_elpd":
+                StockRefusedReward.model_validate(row)
             return data
         if declared != NUMERIC_ADMISSION_CONTRACT and expected != NUMERIC_ADMISSION_CONTRACT:
             return data
@@ -619,13 +631,29 @@ class RewardArtifact(ContractModel):
         # branches do: only the ELPD row
         # has the scored numeric contract; a scored row of another source
         # validates under the general envelope.
-        if disposition == "scored" and data.get("reward_source") == "validation.pymc_elpd":
-            PyMCScoredReward.model_validate(data)
-        elif disposition == "refused" and data.get("reward_source") == "validation.pymc_elpd":
-            PyMCRefusedReward.model_validate(data)
-        elif disposition == "refused" and data.get("reward_source") == "validation.compilation":
-            validate_refused_compilation_row(data)
+        if disposition == "scored" and source == "validation.pymc_elpd":
+            PyMCScoredReward.model_validate(row)
+        elif disposition == "refused" and source == "validation.pymc_elpd":
+            PyMCRefusedReward.model_validate(row)
+        elif disposition == "refused" and source == "validation.compilation":
+            validate_refused_compilation_row(row)
         return data
+
+    @model_validator(mode="after")
+    def _check_contract_on_wire_form(self, info: ValidationInfo) -> "RewardArtifact":
+        # The before validator above reads the input as given. Under a declared or
+        # expected contract the validated record is checked again on the
+        # RewardArtifact wire form, whatever the input form or subclass serializer.
+        context = info.context if isinstance(info.context, dict) else {}
+        provenance = self.provenance
+        declared = provenance.get("admission_contract") if isinstance(provenance, Mapping) else None
+        contracts = (declared, context.get("expected_contract"))
+        if STOCK_ADMISSION_CONTRACT in contracts or NUMERIC_ADMISSION_CONTRACT in contracts:
+            wire = _REWARD_ARTIFACT_WIRE.dump_python(
+                self, mode="python", round_trip=True, warnings="error", serialize_as_any=False
+            )
+            RewardArtifact.validate_numeric_verifier_contract(wire, info)
+        return self
 
     @model_validator(mode="before")
     @classmethod
@@ -981,3 +1009,7 @@ class RewardArtifact(ContractModel):
                 ):
                     raise ValueError("compilation component metrics must match artifact metrics")
         return self
+
+
+# Dumps the RewardArtifact fields, whatever serializer a subclass declares.
+_REWARD_ARTIFACT_WIRE = TypeAdapter(RewardArtifact)

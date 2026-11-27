@@ -2,6 +2,23 @@
 
 <!-- towncrier release notes start -->
 
+## 0.24.1 (2026-11-27)
+
+### Changed
+
+| Name | Change | Action |
+| --- | --- | --- |
+| Generated JSON Schemas containing `FiniteJsonValue` or `JsonObjectValue` | The description of the `float` member states that a decimal or exponent number literal that overflows a `float` is refused. A JSON Schema validator alone does not refuse it | Regenerate a stored copy of the JSON Schema |
+| `FiniteJsonValue`, `JsonObjectValue` (`validate_strings`, `model_validate_strings`) | Text that reads only as a `float`, such as `"1.5"` or `"1e3"`, stays a `str`; it was read as a `float`. Text that reads as an `int` or a `bool` is read as before | For a number, convert such text with `float` and validate the data with `TypeAdapter.validate_python` or `model_validate` instead |
+| `RewardArtifact` (`validation.compilation` rows) | Under the numeric admission contract, whether declared or expected, a `validation.compilation` row without `diagnostics.disposition` is refused | State `diagnostics.disposition` on the row |
+
+### Fixed
+
+| Name | Change | Action |
+| --- | --- | --- |
+| `FiniteJsonValue`, `JsonObjectValue` (`synthstats_schemas.base`) | The `float` member takes only an instance of `float` or `Decimal`. A `Fraction`, a NumPy `float32`, `int64` or `bool_`, or another object converted through `__float__` or `__index__` was stored as a `float` and is now refused; a NumPy `float64` is a `float` and stays accepted. A `str` subclass that defines `__float__` keeps its text. Under `strict=False`, a value that the `float` member refuses is left to the lax conversions of the other members: `b"1.5"` becomes the string `"1.5"`, `Fraction(2)` the `int` 2 and `np.bool_(True)` `True`, while `Fraction(1, 3)` is refused. A value that this rule refuses reports `float_type`, also where it reported another type: an object whose `__float__` returns `inf` reported `finite_number`, and `b"\xff"` under `strict=False` reported `float_parsing` | Convert such a value to a Python number first |
+| `RewardArtifact` | The admission contract that a record declares, or that its caller expects, is checked on the validated record. Before, an existing instance, an attribute object, another mapping, or a `dict` whose `provenance` was another mapping could pass without the check. A `dict` whose `provenance` or `diagnostics` is another mapping is checked with that mapping copied one level into a `dict`. The check on the validated record reads the `RewardArtifact` fields only, whatever fields or serializers a subclass adds | |
+
 ## 0.24.0 (2026-11-16)
 
 ### Added

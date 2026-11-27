@@ -2,9 +2,13 @@
 
 import json
 from pathlib import Path
+from types import MappingProxyType, SimpleNamespace
 
 import pytest
-from pydantic import ValidationError
+from pydantic import Field, ValidationError, model_serializer
+from test_stock_admission_contract import CONTEXT as STOCK_CONTEXT
+from test_stock_admission_contract import _refused as stock_refused
+from test_stock_admission_contract import _scored as stock_scored
 
 from synthstats_schemas import RewardArtifact
 
@@ -103,3 +107,229 @@ def test_compilation_refusal_rejects_contradictory_envelope(path, value):
     parent[path[-1]] = value
     with pytest.raises(ValidationError):
         RewardArtifact.model_validate(artifact, context=CONTEXT)
+
+
+def _validate_as(form, payload, context):
+    if form == "instance":
+        built = RewardArtifact.model_validate(payload)
+        return RewardArtifact.model_validate(built, context=context)
+    if form == "attributes":
+        return RewardArtifact.model_validate(
+            SimpleNamespace(**payload), from_attributes=True, context=context
+        )
+    if form == "mapping":
+        return RewardArtifact.model_validate(
+            MappingProxyType(payload), strict=False, context=context
+        )
+    return RewardArtifact.model_validate(payload, context=context)
+
+
+def _fixture(name):
+    return json.loads((FIXTURES / f"{name}.json").read_text())
+
+
+def _compilation_refusal():
+    # Only a dict input has its components summary filled in.
+    payload = _fixture("compilation_refusal_train")
+    return {**payload, "components": {c["name"]: c["value"] for c in payload["reward_components"]}}
+
+
+VALID_RECORDS = {
+    "numeric-score": (lambda: _fixture("pymc_numeric_score_train"), CONTEXT),
+    "numeric-refusal": (lambda: _fixture("pymc_numeric_refusal_train"), CONTEXT),
+    "compilation-refusal": (_compilation_refusal, CONTEXT),
+    "stock-score": (stock_scored, STOCK_CONTEXT),
+    "stock-refusal": (stock_refused, STOCK_CONTEXT),
+}
+
+
+@pytest.mark.parametrize("record", list(VALID_RECORDS))
+@pytest.mark.parametrize("form", ["dict", "instance", "attributes", "mapping"])
+def test_expected_contract_accepts_a_valid_record_in_every_input_form(record, form):
+    build, context = VALID_RECORDS[record]
+    artifact = build()
+
+    assert _validate_as(form, artifact, context).reward == artifact["reward"]
+
+
+@pytest.mark.parametrize("form", ["dict", "instance", "attributes", "mapping"])
+def test_expected_contract_binds_every_input_form(form):
+    # Without a declared contract the row passes the general envelope, so an
+    # instance can be built; the caller's expectation must still refuse it.
+    artifact = json.loads((FIXTURES / "pymc_numeric_score_train.json").read_text())
+    del artifact["provenance"]["admission_contract"]
+    artifact["reward"] = -123.0
+
+    with pytest.raises(ValidationError):
+        _validate_as(form, artifact, CONTEXT)
+
+
+@pytest.mark.parametrize("form", ["attributes", "mapping"])
+def test_declared_contract_binds_attribute_and_mapping_inputs(form):
+    artifact = json.loads((FIXTURES / "pymc_numeric_score_train.json").read_text())
+    artifact["reward"] = -123.0
+
+    with pytest.raises(ValidationError):
+        _validate_as(form, artifact, None)
+
+
+@pytest.mark.parametrize("binding", ["declared", "expected", "both"])
+def test_compilation_refusal_without_a_disposition_is_refused(binding):
+    artifact = json.loads((FIXTURES / "compilation_refusal_train.json").read_text())
+    del artifact["diagnostics"]["disposition"]
+    artifact["reward"] = -123.0
+    artifact["reward_transform"] = {"authoritative": False}
+    if binding == "expected":
+        del artifact["provenance"]["admission_contract"]
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(
+            artifact, context=None if binding == "declared" else CONTEXT
+        )
+
+
+def _declared_but_broken(name):
+    artifact = _fixture(name)
+    artifact["reward"] = -123.0
+    if name == "compilation_refusal_train":
+        del artifact["diagnostics"]["disposition"]
+        artifact["reward_transform"] = {"authoritative": False}
+    return artifact
+
+
+@pytest.mark.parametrize("key", ["provenance", "diagnostics"])
+@pytest.mark.parametrize("name", ["pymc_numeric_score_train", "compilation_refusal_train"])
+def test_a_declaration_inside_a_nested_mapping_binds(name, key):
+    artifact = _declared_but_broken(name)
+    artifact[key] = MappingProxyType(artifact[key])
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(artifact, strict=False)
+
+
+@pytest.mark.parametrize("context", [None, CONTEXT], ids=["declared", "expected"])
+@pytest.mark.parametrize("key", ["provenance", "diagnostics"])
+@pytest.mark.parametrize("name", ["pymc_numeric_score_train", "compilation_refusal_train"])
+def test_a_valid_record_with_a_nested_mapping_is_accepted(name, key, context):
+    artifact = _fixture(name)
+    artifact[key] = MappingProxyType(artifact[key])
+
+    record = RewardArtifact.model_validate(artifact, strict=False, context=context)
+
+    assert record.reward == artifact["reward"]
+
+
+@pytest.mark.parametrize("key", ["provenance", "diagnostics"])
+def test_a_nested_mapping_does_not_waive_a_required_key(key):
+    artifact = _fixture("pymc_numeric_score_train")
+    del artifact["schema_version"]
+    artifact[key] = MappingProxyType(artifact[key])
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(artifact, strict=False, context=CONTEXT)
+
+
+class _SourceHidden(RewardArtifact):
+    reward_source: str = Field(exclude=True)
+
+
+class _WireText(RewardArtifact):
+    @model_serializer
+    def serialize(self):
+        return "opaque"
+
+
+@pytest.mark.parametrize("subclass", [_SourceHidden, _WireText])
+def test_a_subclass_serializer_cannot_hide_a_record_from_the_contract(subclass):
+    record = subclass.model_validate(
+        {
+            "reward_source": "validation.pymc_elpd",
+            "evidence_kind": "verifier",
+            "truth_owner": "verifier",
+            "producer": "ppl_synth_data.harbor.pymc_verifier",
+            "training_log_reward": 99.0,
+            "reward": -123.0,
+            "reward_transform": {},
+            "diagnostics": {"disposition": "scored"},
+        }
+    )
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(record, context=CONTEXT)
+
+
+class _TypedOnly(RewardArtifact):
+    components: dict[str, float | None] = Field(default_factory=dict, exclude=True)
+
+
+def test_an_instance_that_excludes_the_components_summary_is_accepted():
+    record = _TypedOnly.model_validate(_fixture("pymc_numeric_score_train"))
+
+    assert RewardArtifact.model_validate(record, context=CONTEXT).reward == record.reward
+
+
+class _Labelled(RewardArtifact):
+    metadata_tag: str = "note"
+
+
+def test_an_instance_of_a_subclass_that_adds_a_field_is_accepted():
+    record = _Labelled.model_validate(_fixture("pymc_numeric_score_train"))
+
+    assert RewardArtifact.model_validate(record, context=CONTEXT).reward == record.reward
+
+
+def test_an_instance_without_a_contract_is_not_reserialized():
+    record = RewardArtifact(
+        reward_source="validation.pymc_elpd",
+        evidence_kind="verifier",
+        truth_owner="verifier",
+        producer="ppl_synth_data.harbor.pymc_verifier",
+        training_log_reward=0.0,
+        reward_transform={},
+    )
+    record.metrics["unexpected"] = object()
+
+    assert RewardArtifact.model_validate(record).reward_source == "validation.pymc_elpd"
+
+
+def _cyclic_mapping():
+    inner: dict = {}
+    proxy = MappingProxyType(inner)
+    inner["self"] = proxy
+    return proxy
+
+
+def _deep_mapping():
+    value: object = {}
+    for _ in range(1200):
+        value = MappingProxyType({"next": value})
+    return value
+
+
+@pytest.mark.parametrize("strict", [True, False], ids=["strict", "lax"])
+@pytest.mark.parametrize("build", [_cyclic_mapping, _deep_mapping], ids=["cyclic", "deep"])
+def test_an_unreadable_mapping_is_refused_with_a_validation_error(build, strict):
+    artifact = _fixture("pymc_numeric_score_train")
+    artifact["provenance"] = build()
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(artifact, strict=strict, context=CONTEXT)
+
+
+@pytest.mark.parametrize("wrap", [dict, MappingProxyType], ids=["dict", "proxy"])
+def test_a_mapping_inside_diagnostics_is_judged_alike_however_it_is_held(wrap):
+    artifact = _fixture("compilation_refusal_train")
+    inner = {**artifact["diagnostics"], "extra": MappingProxyType({"x": 1})}
+    artifact["diagnostics"] = wrap(inner)
+
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(artifact, strict=False, context=CONTEXT)
+
+
+def test_an_instance_without_a_provenance_mapping_is_not_an_error():
+    record = RewardArtifact.model_validate(_fixture("pymc_numeric_score_train"))
+    stripped = record.model_copy(update={"provenance": None})
+
+    assert RewardArtifact.model_validate(stripped).reward == record.reward
+    with pytest.raises(ValidationError):
+        RewardArtifact.model_validate(stripped, context=CONTEXT)

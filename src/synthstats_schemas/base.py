@@ -2,18 +2,23 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from typing import Annotated, Any, Final, Literal, TypeAlias
 
 from pydantic import (
     AllowInfNan,
     BaseModel,
+    BeforeValidator,
     ConfigDict,
+    Field,
     Strict,
     StrictBool,
     StrictInt,
     StrictStr,
     StringConstraints,
+    Tag,
 )
+from pydantic_core import PydanticKnownError
 
 REWARD_ARTIFACT_SCHEMA_VERSION: Final[Literal["synthstats.harbor.reward.v1"]] = (
     "synthstats.harbor.reward.v1"
@@ -39,7 +44,28 @@ NonEmptyStr = Annotated[str, StringConstraints(min_length=1)]
 # TypeAdapter over a union of models alike.
 # Empty object keys are legal JSON and stay legal here; JsonObjectValue and
 # JsonObject refuse them, at every depth.
-_StrictFiniteFloat = Annotated[float, Strict(), AllowInfNan(False)]
+# Strict() alone still converts a Fraction, a NumPy int64 or a str subclass that
+# defines __float__, so the float member first takes only a float or a Decimal.
+# Tag keeps the member's error location "float", as without the validator.
+def _float_or_decimal(value: object) -> object:
+    if not isinstance(value, (float, Decimal)):
+        raise PydanticKnownError("float_type")
+    return value
+
+
+_StrictFiniteFloat = Annotated[
+    float,
+    Strict(),
+    AllowInfNan(False),
+    BeforeValidator(_float_or_decimal),
+    Field(
+        description=(
+            "A finite number. A decimal or exponent number literal that "
+            "overflows a float is refused."
+        )
+    ),
+    Tag("float"),
+]
 _NonEmptyStrictStr = Annotated[str, StringConstraints(strict=True, min_length=1)]
 
 type FiniteJsonValue = (
